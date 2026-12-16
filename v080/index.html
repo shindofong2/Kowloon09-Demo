@@ -144,7 +144,7 @@ const clamp=(n,a=0,b=1)=>min(b,max(a,n)), lerp=(a,b,k)=>a+(b-a)*k, smooth=t=>t*t
  randgen=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),
  range=(n,f)=>Array.from({length:n},(_,i)=>f(i)),
  $=id=>document.getElementById(id), stage=$('stage'),canvas=$('game'),overlay=$('ui'),ui=overlay.getContext('2d'),
- art={},version='0.8.0',paper='#fff3da',red='#ff413c',yellow='#ffd46b',aqua='#52ffe0',ink='#090d18';
+ art={},version='0.8.1',paper='#fff3da',red='#ff413c',yellow='#ffd46b',aqua='#52ffe0',ink='#090d18';
 let c=canvas.getContext('2d',{alpha:false}),rigPass='all';
 // Separate world camera from the fixed HUD. Keep the same collision coordinates at every resolution.
 const VIEW=992,LENS=W/VIEW;
@@ -561,7 +561,7 @@ function heal(){p.hp=p.maxHp;run.hp=p.hp;sfx('pick');burst(p.x,p.y-40,'shine',10
 function task(){
  if(inShort())return shortBouts[labState.round].tip;
  if(inDrill())return '十招試煉　・　每招按一次 {B}，成功後再撳 {A}';
- if(inLab)return '精準格擋　{B}　→　追加　{A}';
+ if(inLab)return '精準格擋　{B}　→　還拖　→　追加　{A}';
  if(room.id===0)return run.warned?'從冰室隔籬道閘上天井':run.note?'返冰室，通知芳姐':actors.some(e=>!e.dead)?'趕走收陀地嘅打手':'向右去冷氣天井';
  if(room.id===1)return run.leg?p.y>250&&p.x>670?'向左行，搵竹棚上去':'按兩次 {J} 跳上高架，沿上層向右':'沿地下走廊往右去維修巷';
  if(room.id===2)return !run.power?'清場，啟動配電箱':!run.leg?'搭升降台，再跳往左邊鐵架':'向左返天井，試吓二段跳';
@@ -585,7 +585,7 @@ function updateRoom(dt){
  }
  switch(room.id){
  case 0:
-  if(!run.met&&p.x>=130){run.met=true;say('芳姐','阿九，小心呀！佢哋連生果榮架車都推冧埋！',()=>notify('睇準先擋',5,'見到對手出招，撳 {B} 擋，反擊時撳 {A} 追加'))}
+  if(!run.met&&p.x>=130){run.met=true;say('芳姐','阿九，小心呀！佢哋連生果榮架車都推冧埋！',()=>notify('睇準先擋',5,'見到對手出招，撳 {B} 擋，還拖時撳 {A} 追加'))}
   if(run.warned){
    if(room.gate>.71)choice(522,F,'進入',()=>travel(1,391,218),55)
   }else{
@@ -654,7 +654,7 @@ function moveLift(dt){
 // 120 Hz input path, including hit-stop, projectile and vulnerability tests.
 // No animation shortcuts. No saved slots, trial scores or boss wins are written.
 const shortBouts=[
- {tag:'聽聲還拖',room:0,hero:334,x:602,kind:'hand',tip:'見佢出拳，撳 {B} 擋。反擊途中再撳 {A}。'},
+ {tag:'聽聲還拖',room:0,hero:334,x:602,kind:'hand',tip:'見佢出拳，撳 {B} 擋。還拖途中再撳 {A}。'},
  {tag:'埋身三連',room:0,hero:312,x:685,kind:'hand',tip:'{G} 手槍　{S} 衝近　{X} 換刀　連撳三次 {A}'},
  {tag:'秤砣試招',room:4,hero:259,x:588,kind:'boss',tip:'等秤砣衝近先撳 {B}。見到落點亮起，行開兩步。'}
 ];
@@ -701,7 +701,7 @@ function shortPad(){
   return k
  };
  if(e.dead)return null;
- if(p.act==='counter'&&p.elapsed>.14&&!p.followQ)return press('A','{A}　還拖');
+ if(p.act==='counter'&&p.elapsed>.14&&!p.followQ)return press('A','{A}　追加');
  if(p.act){
   if(a.round===1&&p.act==='knife'&&p.combo<2&&p.struck&&!p.queue&&p.elapsed>p.spec[1]-.062)return press('A','{A}　連斬');
   return null
@@ -888,9 +888,16 @@ function strike(){
  const Y=p.y-(big?51:56),rad=big?61:38;
  const lo=p.x+(p.f===1?-18:-reach),hi=p.x+(p.f===1?reach:18);
  propDamage(lo,hi,Y,rad,big?3:1);
+ let connected=false;
  for(const e of actors){
   if(e.dead||e.x+e.w<lo||e.x-e.w>hi||e.y-e.h>Y+rad||e.y<Y-rad)continue;
   hurtFoe(e,dmg,po*(counter&&p.tight?1.2:1),kb,p.f,p.act,big);
+  connected=true;
+ }
+ // One caption per landed move, including a sweep through several opponents.
+ if(counter&&connected){
+  messages=messages.filter(m=>!m.text.endsWith('格擋')&&m.text!=='還拖');
+  showText(p.x-p.f*103,p.y-247,'還拖',p.tight?aqua:yellow,25,.32)
  }
  if(counter){burst(p.x+p.f*38,p.y-3,'arc',18,p.tight?aqua:yellow);burst(p.x+p.f*38,p.y-3,room.wet?'rainStep':'dust',13,null,p.f)}
  if(finish){p.finishing=.43;punch(.225,8,.27,'finish',p.f,p.x+54*p.f,p.y-65);impact=.38;slow=.52;burst(p.x+p.f*54,p.y-59,'glass',42,'#ff9b1f');sfx('finish')}
@@ -2382,6 +2389,7 @@ function hazards(){
 }
 function overlayFx(){
  for(let m of messages){
+  if(m.text==='還拖'){counterTitle(m);continue}
   if(p.act==='counter'&&p.struck&&inkFX()&&m.text.endsWith('格擋'))continue;
   ui.save();ui.globalAlpha=clamp(m.t*3);label(m.text,clamp(sx(m.x),45,W-45),max(52,sy(m.y)),m.n,m.col,'center',950,FONT,3);ui.restore()}
  if(p.hurt&&opts.fx&&!opts.reduce)rect(ui,0,0,W,H,gradient(ui,0,0,W,0,'#ff102747','#ff000000','#ff000000','#ff102747'));
@@ -2392,6 +2400,21 @@ function overlayFx(){
   for(let i=0;i<69;i++){ui.rotate(f()*.24);let dist=110+f()*280;poly(ui,i%3?'#0b0612':'#ffe9ba',[dist,0,850,-3-i%8,850,1])}
   ui.restore()
  }
+}
+
+// Offset the lettering behind 09, clear of the contact point and the follow-up prompt.
+function counterTitle(m){
+ const x=clamp(sx(m.x),78,W-78),y=clamp(sy(m.y),comparing()?135:128,204);
+ ui.save();ui.translate(x,y);ui.globalAlpha=clamp(m.t*6);
+ if(opts.fx&&!opts.reduce){
+  ui.rotate(-.112);ui.transform(1,0,-.13,1,0,0);
+  poly(ui,'#130d19ed',[-49,-9,-31,-14,51,-19,36,-9,46,-9,29,13,-22,18,-51,17,-34,10,-50,10,-38,5]);
+  poly(ui,red,[-49,14,-20,10,44,9,25,14,-11,15,-61,20]);
+  poly(ui,m.col,[-47,-14,18,-20,57,-20,30,-17]);
+  label(m.text,1,1,m.n,red,'center',950,FONT,4)
+ }
+ label(m.text,-1,-1,m.n,opts.fx&&!opts.reduce?paper:m.col,'center',950,FONT,opts.fx&&!opts.reduce?0:4);
+ ui.restore()
 }
 
 
@@ -2794,19 +2817,19 @@ function controlsPaint(){
   rect(ui,x-6,y-10,310,22,i%2?'#25314577':'#131b2888');
   label(a[0],x+2,y,12);label(a[1],x+137,y,12,yellow);label(a[2],x+245,y,12,aqua)
  }
- label('金光一閃就擋。自動反擊期間再按攻擊，追多一下。秤砣低血破勢時，靠近按攻擊處決。',53,319,12,paper);
+ label('金光一閃就擋，09 會自動還拖。還拖途中撳攻擊，追多一下。秤砣低血破勢時，近身撳攻擊處決。',53,319,12,paper);
  pickMenu('返回',()=>swap(returnTo),49,343,145,27);
- label(usingTouch()?'撳住方向掣移動　／　貼近敵人撳擋，反擊途中再撳攻':'Z ＋ 方向　慢行　／　精準格擋後撳 J 追加',210,356,10,yellow);
+ label(usingTouch()?'撳住方向掣移動　／　貼近敵人撳擋，還拖途中再撳攻':'Z ＋ 方向　慢行　／　還拖時撳 J 追加',210,356,10,yellow);
  footer('鍵盤　／　標準手把　／　手機橫屏')
 }
 function trainingPaint(){
  returnTo='title';backdrop();topTag('SPARRING  /  01 — 05','還拖練習');
- const desc=['睇膊頭，等佢出拳先撳擋。','留意柔光，等攻擊接近先擋。','用鐵通打散架勢，或者反擊。','睇清落點，避開四塊廢鐵。','四種對手輪流出十招，睇你擋到幾多。'];
+ const desc=['睇膊頭，等佢出拳先撳擋。','留意柔光，等攻擊接近先擋。','用鐵通打散架勢，或者擋準還拖。','睇清落點，避開四塊廢鐵。','四種對手輪流出十招，睇你擋到幾多。'];
  ['近身打手','遠程槍手','重裝鐵盾','秤砣','十招試煉'].forEach((k,i)=>pickMenu(k,()=>jumpTo(()=>lab(i)),49,114+i*39,198,33,'0'+(i+1)));
  pickMenu('返回',()=>swap('title'),49,325,160,28);
  pickMenu('打擊感比較',()=>jumpTo(()=>startImpact()),303,312,224,46,'A / B / C / D');
  label(selector===6?'切換光效、震鏡，隨時接手。':desc[selector]||'返回主畫面',303,159,16,yellow);
- label(hint('精準格擋 {B}　→　自動反擊　→　追加 {A}'),303,207,13);
+ label(hint('精準格擋 {B}　→　自動還拖　→　追加 {A}'),303,207,13);
  label('練習房可以自由重試，不會覆蓋序章存檔。',303,249,12,fine);
  if(selector===4){
   const best=record.trials?.[String(round(1000*opts.parry))+(opts.assist?'A':'')];
@@ -2871,7 +2894,7 @@ function trialReport(){
   label(foeTypes[beats[i][0]].name,474,y,12);label(result,582,y,12,col);
   if(o.follow)label('◆',665,y,11,red,'center')
  }
- footer('最後 100 ms 內擋住，反擊可額外削減架勢。')
+ footer('最後 100 ms 內擋住，還拖可額外削減架勢。')
 }
 function resultPaint(){
  const victory=view==='won';
@@ -3034,7 +3057,7 @@ function hud(){
  }
  if(dialogue){talkPanel();return}
  if(!wide&&(!b||b.dead)){
-  const t=inShort()?(watching()?'M 開聲／靜音　　·　　撳任何動作掣即刻接手':hint('{L}{R} 移動　{B} 擋　{A} 攻／追加　{O} 滾　{X} 換　{G} 手槍　{S} 衝')):inLab?hint('{B} 格擋　→　自動反擊　→　{A} 追加　　 {P} 換對手'):
+  const t=inShort()?(watching()?'M 開聲／靜音　　·　　撳任何動作掣即刻接手':hint('{L}{R} 移動　{B} 擋　{A} 攻／追加　{O} 滾　{X} 換　{G} 手槍　{S} 衝')):inLab?hint('{B} 格擋　→　自動還拖　→　{A} 追加　　 {P} 換對手'):
    hint('{L}{R} 移動　{J} 跳　{S} 衝　{A} 攻　{B} 擋　{O} 滾　{X} 換　{G} 槍　{Y} 裝填　{E} 互動');
   skew(ui,95,397,578,22,'#060913ba');label(t,W/2,408,10,'#f5ead6','center',650)
  }
@@ -3458,14 +3481,14 @@ function mobileHelpPaint(){
  backdrop();topTag('TOUCH   /   09','手機操作');
  const groups=[
   [['◀　▶','按住移動，左右滑動可轉向'],['衝','短衝，途中撳攻可出招'],['下＋跳','落到下層平台'],['跳','裝上彈簧義腿後可二段跳'],['滾','翻到對手身後']],
-  [['擋','撳住格擋，睇準時機撳可反擊'],['攻','連按三下，第三下重擊'],['換','切換鐵通同西瓜刀'],['槍','撳住連射，六發後自動裝填'],['裝填','提早補滿六發']]
+  [['擋','撳住格擋，擋得準就會還拖'],['攻','連按三下，第三下重擊'],['換','切換鐵通同西瓜刀'],['槍','撳住連射，六發後自動裝填'],['裝填','提早補滿六發']]
  ];
  groups.forEach((group,j)=>group.forEach(([key,text],i)=>{
   const x=49+342*j,y=124+i*38,col=key==='擋'?aqua:key==='攻'?'#ff8777':yellow;
   skew(ui,x,y-15,321,32,'#141d30ce');skew(ui,x,y-15,68,32,'#303a52ca');
   label(key,x+34,y,15,col,'center');label(text,x+80,y,13.2,paper)
  }));
- label('金光一閃就撳「擋」。09 會自動躍起反擊，見到「追」即刻撳，補多一下。',52,319,14,yellow);
+ label('金光一閃就撳「擋」。09 會自動躍起還拖，見到「追」即刻撳，補多一下。',52,319,14,yellow);
  pickMenu('返回',()=>swap(returnTo),49,344,155,38);
  label('近身時點選人物上方嘅提示互動。',224,363,13,paper);
  footer('右上角可以暫停遊戲同開地圖')
@@ -3563,7 +3586,7 @@ const reels=[
  ['步行','02',241,[['walk',85/127.5]]],
  ['疾跑','03',234,[['run',117/292.5]]],
  ['短衝、收步','04',208,[['ready',.1],['dash',.32],['stop',.12],['ready',.19]]],
- ['格擋、還擊','05',164,[['defend',.21],['counter',.418],['follow',.46],['ready',.22]]],
+ ['格擋、還拖','05',164,[['defend',.21],['counter',.418],['follow',.46],['ready',.22]]],
  ['鐵通三連','06',160,[['rod0'],['rod1'],['rod2'],['ready',.26]]],
  ['西瓜刀三連','07',166,[['knife0'],['knife1'],['knife2'],['blade',.23]]],
  ['手槍、裝填','08',216,[['gun',.19],['gun',.19],['reload',1.22],['side',.14]]],
