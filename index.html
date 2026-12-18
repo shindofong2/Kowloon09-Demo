@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-HK" data-launch="iron"><head>
+<html lang="zh-HK"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#080a12">
-<title>九龍城寨 • KOWLOON 09 ｜ 龍級・鐵閘</title>
+<title>九龍城寨 • KOWLOON 09 ｜ 序章・還拖 v0.8.9</title>
 <style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 html,body{height:100%;width:100%;margin:0;background:#04060c;overflow:hidden;overscroll-behavior:none;color:#f9edde;font-family:"PingFang HK",sans-serif}
@@ -151,7 +151,7 @@ const clamp=(n,a=0,b=1)=>min(b,max(a,n)), lerp=(a,b,k)=>a+(b-a)*k, smooth=t=>t*t
  randgen=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),
  range=(n,f)=>Array.from({length:n},(_,i)=>f(i)),
  $=id=>document.getElementById(id), stage=$('stage'),canvas=$('game'),overlay=$('ui'),ui=overlay.getContext('2d'),
- art={},version='0.8.8',paper='#fff3da',red='#ff413c',yellow='#ffd46b',aqua='#52ffe0',ink='#090d18';
+ art={},version='0.8.9',paper='#fff3da',red='#ff413c',yellow='#ffd46b',aqua='#52ffe0',ink='#090d18';
 let c=canvas.getContext('2d',{alpha:false}),rigPass='all';
 // Separate world camera from the fixed HUD. Keep the same collision coordinates at every resolution.
 const VIEW=992,LENS=W/VIEW;
@@ -159,7 +159,20 @@ const hasIron=typeof IRON_META!=='undefined';
 const ironFight=()=>hasIron&&inLab&&labState?.index===7&&room?.id===7;
 if(typeof innerWidth==='number'&&innerWidth<1000){canvas.width=W*2;canvas.height=H*2}
 let RES=canvas.width/W||2;
-const viewCam=x=>room.w>VIEW?clamp(x,0,room.w-VIEW):(room.w-VIEW)*.5;
+// Only the start street has a concealed extension. Keep all existing saves,
+// signs, spawn points and right-hand exits in their original world coordinates.
+const inAlleyStreet=()=>hasIron&&room?.id===0;
+const westWall=()=>inAlleyStreet()?(run.alleyOpen?ALLEY.x-55:ALLEY.x+ALLEY.half):0;
+const viewCam=x=>room.w>VIEW?clamp(x,inAlleyStreet()?ALLEY.min:0,room.w-VIEW):(room.w-VIEW)*.5;
+function followCam(initial=false){
+ const x=initial?p.x-VIEW*.4:p.x-VIEW*.46+p.f*32;
+ if(!inAlleyStreet())return viewCam(x);
+ // Keep the opening out of view until the first leftward steps. On a phone
+ // leave space between the player and the D-pad without revealing the gate.
+ const rest=onHandset()?142:36;
+ if(p.x<88)return viewCam(-rest+(p.x-88)*(620-rest)/292);
+ return viewCam(max(0,x)-rest*(1-smooth(clamp((p.x-88)/260))))
+}
 const sx=x=>(x-cam)*LENS,sy=y=>F+(y+liftView-F)*LENS;
 ui.scale(2,2);c.imageSmoothingEnabled=true;
 function surface(w=W,h=H){const node=document.createElement('canvas');node.width=w;node.height=h;return node.getContext('2d')}
@@ -531,7 +544,8 @@ function startNew(){
 }
 function enter(id,x,y=F,face=1){
  room=rooms[id];liftView=max(0,203-y);run.face=face;run.id=id;run.x=x;run.y=y;if(!run.seen.includes(id))run.seen.push(id);
- p=player(x,y,face);cam=viewCam(x-VIEW*.4);
+ p=player(x,y,face);cam=followCam(true);
+ if(inAlleyStreet())room.alley={hp:run.alleyOpen?0:IG.sealHP,chip:0,parts:[],open:run.alleyOpen?1:0};
  bolts=[];sparks=[];debris=[];messages=[];stains=[];interact=null;dialogue=null;banner=null;
  freeze=slow=shake=flash=impact=ending=0;T=0;
  actors=room.foes.map(([kind,s],i)=>enemy(kind,s,i)).filter(e=>!run.cleared.includes(e.id));
@@ -622,6 +636,7 @@ function choice(x,y,title,action,dist=58,auto=false){
 }
 function heal(){p.hp=p.maxHp;run.hp=p.hp;sfx('pick');burst(p.x,p.y-40,'shine',10)}
 function task(){
+ if(inAlleyStreet()&&p.x<-116)return run.alleyOpen?'入暗倉　／　向右返冰室':'{A}　打爛道閘';
  if(ironFight())return '等佢埋身先擋　・　鐵通打閘，西瓜刀追擊';
  if(inShort())return shortBouts[labState.round].tip;
  if(inDrill())return '十招試煉　・　每招按一次 {B}，成功後再撳 {A}';
@@ -650,6 +665,7 @@ function updateRoom(dt){
  }
  switch(room.id){
  case 0:
+  if(hasIron)alleyTick(dt);
   if(!run.met&&p.x>=130){run.met=true;say('芳姐','阿九，小心呀！佢哋連生果榮架車都推冧埋！',()=>notify('睇準先擋',5,'見到對手出招，撳 {B} 擋，還拖時撳 {A} 追加'))}
   if(run.warned){
    if(room.gate>.71)choice(522,F,'進入',()=>travel(1,391,218),55)
@@ -688,7 +704,6 @@ function updateRoom(dt){
  case 3:
   if(p.x<26)travel(1,1064,65,-1);
   if(clear&&!run.intro&&p.x>1000&&p.x<1180){run.intro=true;notify('機叔的留言',4,'橙光係霓核，愈光愈大力。打散佢嘅架勢！')}
-  if(hasIron&&clear&&run.power&&run.leg&&p.ground)choice(850,182,'進入',openIronDoor,46);
   if(clear&&room.gate>.64)choice(1190,F,'進入',()=>travel(4,130),75);
   break;
  case 4:
@@ -948,7 +963,7 @@ function startSwing(act,seq=0,target=null){
  if(act==='follow'&&inDrill()&&labState.outcome?.kind==='perfect')labState.outcome.follow=true;
  p.act=act;p.skyStrike=!p.ground;p.combo=seq;p.elapsed=0;p.spec=swings[act][seq];p.struck=false;p.queue=0;p.block=false;p.gun=0;
  p.armed=2.05;p.target=target;p.start=p.x;p.step=0;p.smear=[];p.issued=false;
- if(target){p.f=sign(target.x-p.x)||p.f;p.toward=clamp(target.x-p.f*(act==='follow'?48:59),20,room.w-20)}
+ if(target){p.f=sign(target.x-p.x)||p.f;p.toward=clamp(target.x-p.f*(act==='follow'?48:59),westWall()+20,room.w-20)}
  if(act==='finish'){p.inv=1.42;target.stun=1.5;target.mode='idle';p.vy=0;slow=.15;sfx('draw')}
  if(act==='counter'){p.originY=p.y;p.inv=.96;p.follow=.88;p.followQ=false;p.vy=0;p.success=.54}
  if(act==='follow'){p.inv=max(p.inv,.49);p.follow=0;p.followQ=false;run.stats.follows++;p.vy=0}
@@ -967,6 +982,7 @@ function strike(){
  const Y=p.y-(big?51:56),rad=big?61:38;
  const lo=p.x+(p.f===1?-18:-reach),hi=p.x+(p.f===1?reach:18);
  const blocked=ironFight()&&ironMelee(lo,hi,Y,big);
+ if(inAlleyStreet())hitAlleyGate(lo,hi,Y,rad,big);
  propDamage(lo,hi,Y,rad,big?3:1);
  let connected=false,lensTarget=null;
  for(const e of actors){
@@ -1043,12 +1059,14 @@ function shoot(){
  let target=null,limit=485;
  for(const e of actors){const dx=(e.x-p.x)*p.f;
   if(!e.dead&&(e.kind!=='iron'||ironReachable(e))&&dx>=-6&&dx<limit&&y>=e.y-e.h-3&&y<=e.y+2){target=e;limit=dx}}
- let dest=clamp(p.x+p.f*limit,0,room.w);
+ let dest=clamp(p.x+p.f*limit,westWall(),room.w);
  if(!target&&ironFight())dest=ironShot(dest,y);
+ if(!target&&inAlleyStreet()&&p.f<0)hitAlleyGate(dest,p.x,y,0,false,true);
  if(target)hurtFoe(target,9,5,35,p.f,'gun');
  propDamage(min(p.x,dest),max(p.x,dest),y,2,1);
- if(opts.fx)sparks.push({kind:'trace',x:ironFight()&&abs(dest-p.x)<abs(start-p.x)?dest:start,y,dx:dest,life:.075,t:.075,col:'#fff1ae'});
- burst(start,y,'flash',5,null,p.f);if(!p.ammo)reload()
+ const muzzle=abs(dest-p.x)<abs(start-p.x)?dest:start;
+ if(opts.fx)sparks.push({kind:'trace',x:muzzle,y,dx:dest,life:.075,t:.075,col:'#fff1ae'});
+ burst(muzzle,y,'flash',5,null,p.f);if(!p.ammo)reload()
 }
 function reload(){if(p.ammo<6&&!p.reload){p.reload=1.22;sfx('reload')}}
 function takeHit(e,dmg,dir,x,y,sourceKind='hand'){
@@ -1142,7 +1160,7 @@ function floorUnder(a,oldY){
 function fallOut(dt){
  const oldY=p.y;
  p.dead+=dt;p.vx=approach(p.vx,0,dt*(p.ground?1000:620));
- p.x=ironFight()?ironClamp(p.x+p.vx*dt,p.x,14):clamp(p.x+p.vx*dt,21,room.w-21);
+ p.x=ironFight()?ironClamp(p.x+p.vx*dt,p.x,14):clamp(p.x+p.vx*dt,westWall()+21,room.w-21);
  p.vy=min(860,p.vy+1490*dt);p.y+=p.vy*dt;
  const floorY=floorUnder(p,oldY);
  if(p.y>=floorY){if(!p.ground&&p.vy>210)sfx('step');p.y=floorY;p.vy=0;p.ground=true}
@@ -1185,7 +1203,7 @@ function playerTick(dt){
   speed=p.dash?p.f*570*(.65+.35*sin(PI*p.dash/.32)):axis*(p.block?84:p.gun?122:on('W')||slowStick?127.5:292.5);
  }
  p.vx=approach(p.vx,0,dt*825);
- p.x=clamp(p.x+(speed+p.vx)*dt,21,room.w-21);
+ p.x=clamp(p.x+(speed+p.vx)*dt,westWall()+21,room.w-21);
  if(!scripted&&!p.roll&&!p.hurt&&p.ground&&!p.act){
   for(const e of actors){
    if(e.dead||e.kind==='iron'&&(!ironReachable(e)||e.mode==='drive')||abs(e.y-p.y)>24||e.mode==='active'&&e.move==='rush')continue;
@@ -1226,7 +1244,7 @@ function spawnJunk(e){
 function foeTick(e,dt){
  if(e.kind==='iron')return ironTick(e,dt);
  e.age+=dt;e.t+=dt;
- e.x=clamp(e.x+e.vx*dt,28,room.w-28);e.vx=approach(e.vx,0,dt*731);
+ e.x=clamp(e.x+e.vx*dt,westWall()+28,room.w-28);e.vx=approach(e.vx,0,dt*731);
  if(e.dead){e.dead+=dt;return}
  const down=e.breaking>0;
  stepTimes(e,['hit','blink','breaking','stun','wait','taunt','breakCD'],dt);
@@ -1322,7 +1340,9 @@ function sim(dt){
     (!p.after.length||p.after[p.after.length-1].ttl<.082))p.after.push({...p,after:null,smear:null,target:null,ttl:.12});
  }else if(p.after.length)p.after.length=0;
  if(!p.dead)updateRoom(dt);
- cam=viewCam(lerp(cam,viewCam(p.x-VIEW*.46+p.f*32),1-Math.exp(-dt*6.8)));
+ const targetCam=followCam();
+ cam=viewCam(lerp(cam,targetCam,1-Math.exp(-dt*(targetCam<cam&&inAlleyStreet()?10.4:6.8))));
+ if(abs(cam-targetCam)<.02)cam=targetCam;
  const liftGoal=ironFight()?0:clamp(205-p.y,0,439);
  liftView=lerp(liftView,liftGoal,1-Math.exp(-dt*(liftGoal>liftView?15:7)));
  if(banner)if((banner.life-=dt)<=0)banner=null
@@ -1993,13 +2013,17 @@ function plate(o){
  plates.set(o.id,raw);return raw
 }
 function background(){
- const {img,far}=plate(room),x=max(0,cam),s=bgScale;
+ const {img,far}=plate(room),x=max(0,cam),s=bgScale,west=inAlleyStreet()?max(0,-cam):0;
  if(liftView>0){
   const buf=plate(rooms[1]).img,left=(buf.width-VIEW*s)*clamp(x/max(1,room.w-VIEW));
   c.drawImage(buf,left,0,VIEW*s,427*s,0,bgTop-451,VIEW,452);
   rect(c,0,bgTop-451,VIEW,452,'#0b102547')
  }
- c.drawImage(img,x*s,0,VIEW*s,bgHeight*s,0,bgTop,VIEW,bgHeight);
+ if(west){
+  const outer=plate(rooms[2]).img;
+  c.drawImage(outer,(988-west)*s,0,west*s,bgHeight*s,0,bgTop,west,bgHeight)
+ }
+ c.drawImage(img,x*s,0,(VIEW-west)*s,bgHeight*s,west,bgTop,VIEW-west,bgHeight);
  if(liftView>.2){
   rect(c,0,bgTop-11,VIEW,15,'#0d111e');rect(c,0,bgTop-10,VIEW,2,'#5a555b');rect(c,0,bgTop-6,VIEW,1,'#493337');
   for(let j=-x;j<room.w;j+=95){rect(c,j,bgTop-14,6,20,'#2f3040');rect(c,j,bgTop-13,2,19,'#68504b')}
@@ -2011,7 +2035,7 @@ function background(){
    g.drawImage(img,(u+dx)*s,(y+h*.05)*s,w*.76*s,h*.9*s,0,0,g.canvas.width,g.canvas.height);
    g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,g.canvas.width,g.canvas.height)
   }
-  c.drawImage(g.canvas,u-x,bgTop+y,w,h)
+  c.drawImage(g.canvas,u-x+west,bgTop+y,w,h)
  }
  c.save();c.translate(-cam,0);
  if(room.id===0){
@@ -2027,7 +2051,7 @@ function background(){
   let ox=floor(xx*(room.w-29)),oy=floor(352+yy*91);
   if(ox<cam-28||ox>cam+VIEW)continue;
   c.globalAlpha=(1-v)*.47;
-  c.drawImage(img,(ox+max(0,-cam))*s,(oy-bgTop-2)*s,round(len*2)*s,2*s,ox+round(sin(v*TAU)*4),oy,round(len*2),1.2);
+  c.drawImage(img,(ox+(west?0:max(0,-cam)))*s,(oy-bgTop-2)*s,round(len*2)*s,2*s,ox+round(sin(v*TAU)*4),oy,round(len*2),1.2);
   if(i%3===0&&room.wet)rect(c,ox,oy,v*len*1.25,.86,'#cdedff')
  }
  c.restore()
@@ -2126,6 +2150,7 @@ function objects(){
   rect(c,366,157,43,61,'#110f21');rect(c,369,159,2,56,'#ffb375');glow(c,371,185,15,44,'#ff9034',.37);
   arrow(1096,20);arrow(1068,305);arrow(39,305,-1)
  }else if(room.id===0){
+  if(hasIron&&cam<0)ironEntrance();
   arrow(1071,305);
   if(run.warned)exitGate(522,146,room.gate,true)
  }
@@ -2138,7 +2163,7 @@ function objects(){
   rect(c,654,run.power?282:309,18,6,col);glow(c,664,280,36,33,col,.37);
   rect(c,646,330,40,13,'#252131');for(let j=0;j<4;j++)rect(c,650+j*9,332,5,8,'#857262');
   if(!run.leg)pickup(698,124,false)
- }else if(room.id===3){if(hasIron)ironEntrance();exitGate(1201,109,room.gate);arrow(35,306,-1);arrow(1124,305,1,true)}
+ }else if(room.id===3){exitGate(1201,109,room.gate);arrow(35,306,-1);arrow(1124,305,1,true)}
  else if(room.id===4&&run.win)exitGate(814,98,room.gate)
  else if(room.id===5){arrow(47,306,-1);if(!run.armor)pickup(548,F-44,true);rect(c,668,332,19,15,'#d7ba7f');rect(c,670,333,13,1,K);rect(c,670,336,7,1,K)}
  for(let a of groundItems())platform(...a);
@@ -2183,7 +2208,7 @@ function foreground(){
   }
  }
  c.translate(-round(cam*1.39),0);
- for(let i=-1;i<6;i++){
+ for(let i=cam<0?-3:-1;i<6;i++){
   let x=i*332;c.strokeStyle='#070a13';
   for(let j=0;j<3;j++){c.lineWidth=[4,2,1.3][j];c.beginPath();c.moveTo(x,-12);c.quadraticCurveTo(x+140,45+sin(T*.98+i)*3+j*19,x+332,-12);c.stroke()}
   c.beginPath();c.lineWidth=6;c.moveTo(x,402);c.quadraticCurveTo(x+155,461,x+332,402);c.stroke();
@@ -3270,9 +3295,8 @@ function trainingPaint(){
  const desc=['睇膊頭，等佢出拳先撳擋。','留意柔光，等攻擊接近先擋。','用鐵通打散架勢，或者擋準還拖。','睇清落點，避開四塊廢鐵。','四種對手輪流出十招，睇你擋到幾多。'];
  ['近身打手','遠程槍手','重裝鐵盾','秤砣','十招試煉'].forEach((k,i)=>pickMenu(k,()=>jumpTo(()=>lab(i)),49,114+i*39,198,33,'0'+(i+1)));
  pickMenu('返回',()=>swap('title'),49,325,160,28);
- pickMenu('打擊感比較',()=>jumpTo(()=>startImpact()),303,312,hasIron?208:224,46,'A / B / C / D');
- if(hasIron)pickMenu('鐵閘',()=>swap('ironIntro'),526,312,190,46,'龍級');
- label(hasIron&&selector===7?'華興暗倉　・　龍級挑戰':selector===6?'切換光效、震鏡，隨時接手。':desc[selector]||'返回主畫面',303,159,16,yellow);
+ pickMenu('打擊感比較',()=>jumpTo(()=>startImpact()),303,312,224,46,'A / B / C / D');
+ label(selector===6?'切換光效、震鏡，隨時接手。':desc[selector]||'返回主畫面',303,159,16,yellow);
  label(hint('精準格擋 {B}　→　自動還拖　→　追加 {A}'),303,207,13);
  label('練習房可以自由重試，不會覆蓋序章存檔。',303,249,12,fine);
  if(selector===4){
@@ -3292,7 +3316,7 @@ function pausePaint(){
  panel('暫停',ironFight()?'IRON GATE   /   華興暗倉':inLab?'SPARRING':'KOWLOON   /   '+room.en);
  let i=0,m=(title,fn)=>onHandset()?pickMenu(title,fn,59,107+i++*37,218,36):pickMenu(title,fn,59,111+i++*32,200,30);
  m('繼續',()=>swap('play'));
- if(ironFight())m(labState.returnSlot?'返回華興貨倉':'返回挑戰頁',leaveIron);
+ if(ironFight())m(labState.returnSlot?'返回龍津里':'離開挑戰',leaveIron);
  else m(inLab?'換對手':'街區地圖',()=>swap(inLab?'training':'map'));
  m('操作表',()=>{returnTo='pause';swap('controls')});
  m('設定',()=>settings('pause'));
@@ -3517,8 +3541,7 @@ function hud(){
 }
 function paintUI(){
  regions=[];menuList=[];ui.clearRect(0,0,W,H);
- if(hasIron&&view==='ironIntro')ironIntro();
- else if(view==='title')titlePaint();
+ if(view==='title')titlePaint();
  else if(view==='training')trainingPaint();
  else if(view==='studio')studioPaint();
  else if(view==='options')optionsPaint();
@@ -3869,14 +3892,14 @@ function mobileFrame(){
  const play=view==='play',usable=play&&!dialogue&&!p.dead;
  const auto=usable&&watching(),show=usable&&usingTouch();
  const map=usable&&!inLab&&!ending;
- const full=(usable||view==='title'||view==='pause'||view==='ironIntro')&&(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+ const full=(usable||view==='title'||view==='pause')&&(document.fullscreenEnabled||document.webkitFullscreenEnabled);
  showElement(h.tools,usable||!!full);
  for(const [k,visible] of [['pause',usable],['take',auto],['sound',auto],['map',map],['restore',usable&&!usingTouch()],['full',!!full]]){
   showElement(fingerKeys.get(k).el,!!visible)
  }
  const audible=ac?.state==='running'&&!demoMuted;
  if(auto)describeButton(fingerKeys.get('sound'),audible?'靜音':'開聲',audible?'關閉聲音':'開啟聲音');
- const goal=view==='ironIntro'?'ironHall':play||view==='pause'||view==='map'?room.bg:'rainCover';
+ const goal=play||view==='pause'||view==='map'?room.bg:'rainCover';
  if(h.bg!==goal&&art[goal]){
   const side=$('ambience');cover(side.getContext('2d'),art[goal],0,0,side.width,side.height);h.bg=goal
  }
@@ -4263,13 +4286,54 @@ function inspectKey(e){
 // The campaign snapshot lives outside the duel. No duel operation can set run.win.
 const IG={mid:VIEW/2,half:33,sealHP:90,hint:.93,fall:.29,hold:6.5,body:39,
  punch:111,shoulder:68,quake:102,backTime:.38,entry:.23};
-function openIronDoor(){
- if(transition||room.id!==3||!run.leg||!run.power||!p.ground||p.y!==182||
-    abs(p.x-850)>46||actors.some(a=>!a.dead))return;
- Object.assign(run,{hp:p.hp,ammo:p.ammo,mode:p.mode,x:850,y:182,face:p.f});
+// The start of Lung Tsun Lane stays at x=88. Negative x uncovers the alley.
+// A floor-to-ceiling collision blocks dashes, rolls and jumps until the third
+// pipe hit. Only the aperture itself can open the optional encounter.
+const ALLEY={min:-620,x:-340,half:73,h:166,reach:111};
+function alleyCheckpoint(){
+ Object.assign(run,{hp:p.hp,ammo:p.ammo,mode:p.mode,x:p.x,y:F,face:p.f});
  checkpoint();
+}
+function canEnterAlley(){
+ return inAlleyStreet()&&run.alleyOpen&&room.alley.open>=.27&&!transition&&
+   p.ground&&!p.dead&&!p.roll&&!p.dash&&!p.hurt&&p.act!=='counter'&&
+   abs(p.x-ALLEY.x)<=ALLEY.reach
+}
+function openIronDoor(){
+ if(!canEnterAlley())return;
+ alleyCheckpoint();
  const slot=JSON.parse(JSON.stringify(run));
  jumpTo(()=>startIron(slot))
+}
+function alleyTick(dt){
+ const g=room.alley;
+ g.chip=max(0,g.chip-dt);
+ updateGrilleParts(g,dt);
+ if(p.x<-90&&banner?.t==='龍津里')banner=null;
+ if(!run.alleyOpen)return;
+ g.open=min(1,g.open+dt);
+ if(canEnterAlley())choice(ALLEY.x,F,'進入',openIronDoor,ALLEY.reach)
+}
+function hitAlleyGate(lo,hi,y,rad,big,shot=false){
+ if(!inAlleyStreet()||run.alleyOpen||p.f!==-1||p.x>0)return false;
+ const g=room.alley,x=ALLEY.x+ALLEY.half;
+ if(lo>x||hi<x||y+rad<F-ALLEY.h||y-rad>F)return false;
+ const damage=shot?15:p.mode?(big?32:15):(big?54:30);
+ g.hp=max(0,g.hp-damage);g.chip=.15;
+ const py=clamp(y,F-ALLEY.h+4,F-5);
+ burst(x,py,'iron',shot?6:13,null,1);burst(x-5,py,'glass',6,'#ff351c',1);
+ if(g.hp){
+  punch(.042,3,.05,shot?'gun':big?'smash':'shield',-1,x,py);
+  sfx('gateHit');return true
+ }
+ run.alleyOpen=true;
+ g.parts=range(12,i=>({i,x:ALLEY.x+(i%3-1)*47,y:F-23-floor(i/3)*41,
+   vx:(i%3-1)*(73+13*(i%4))-36,vy:-125-(i*49%148),
+   r:0,spin:(i%2?1:-1)*(2+i%4),age:0,land:false}));
+ sfx('gateBreak');punch(.091,7,.09,'gateBurst',-1,ALLEY.x,F-75);
+ burst(ALLEY.x,F-73,'iron',24);burst(ALLEY.x,F-108,'glass',17,'#ff2345');
+ alleyCheckpoint();
+ return true
 }
 function startIron(returnSlot=null,tryNo=1){
  inLab=true;labState={index:7,tryNo,returnSlot,locks:0,replies:0,falls:0,callout:0};
@@ -4287,9 +4351,9 @@ function leaveIron(){
  jumpTo(()=>{
   inLab=false;labState=null;returnTo='title';
   if(slot){
-   run=slot;enter(3,slot.x,slot.y,slot.face||1);
-   notify('華興貨倉',2,'沿地下向右，入堂口搵秤砣')
-  }else swap('ironIntro')
+   run=slot;enter(0,slot.x,F,1);
+   notify('龍津里',1.6,'向右返冰室')
+  }else swap('title')
  })
 }
 function ironVictory(e){
@@ -4391,15 +4455,7 @@ function ironSealTick(dt,e){
   if(g.t>=IG.hold-.68&&!g.alarm){g.alarm=true;sfx('gateWarn')}
   if(g.t>=IG.hold)ironRupture(false)
  }
- if(g.parts.length)g.parts=g.parts.filter(a=>{
-  a.age+=dt;a.vy+=1070*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;a.r+=a.spin*dt;
-  if(a.y>F-7){
-   a.y=F-7;
-   if(!a.land){a.vy*=-.23;a.vx*=.57;a.spin*=.5;a.land=true}
-   else{a.vx=a.vy=a.spin=0}
-  }
-  return a.age<1.26
- });
+ updateGrilleParts(g,dt);
  for(const q of g.returning.slice()){
   q.t+=dt;if(q.t<q.duration)continue;
   g.returning.splice(g.returning.indexOf(q),1);
@@ -4411,6 +4467,18 @@ function ironSealTick(dt,e){
   sfx('reply');burst(q.to,q.endY,'iron',14,null,f);
   showText(clamp(q.to-f*59,96,VIEW-96),q.endY-95,'還拖',q.tight?aqua:yellow,25,.405)
  }
+}
+
+function updateGrilleParts(g,dt){
+ if(g.parts.length)g.parts=g.parts.filter(a=>{
+  a.age+=dt;a.vy+=1070*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;a.r+=a.spin*dt;
+  if(a.y>F-7){
+   a.y=F-7;
+   if(!a.land){a.vy*=-.23;a.vx*=.57;a.spin*=.5;a.land=true}
+   else{a.vx=a.vy=a.spin=0}
+  }
+  return a.age<1.26
+ });
 }
 
 // Two waves. Per half, the first two pieces leave a wide passage between
@@ -4691,16 +4759,89 @@ function drawIron(e){
  }
  c.restore()
 }
+// Rain-soaked recess beside the ice café. The wall, grille and spill of light
+// share the collision anchor. Hide all special markings at the initial camera.
 function ironEntrance(){
- const open=run.power&&run.leg&&!actors.some(e=>!e.dead);
- c.save();c.translate(0,182-F);exitGate(850,85,open?room.gate:0,true);
- if(open){
-  arrow(803,F-43,-1,true);
-  const k=room.gate;
-  glow(c,847,275,27,62,'#ff2024',.34*k);
-  for(let j=0;j<2;j++)for(let d of [-1,1]){
-   line(c,848-11*d,239+j*35,848+11*d,271+j*35,'#b0192c',3);
-   line(c,848-11*d,239+j*35,848+11*d,271+j*35,'#ffaa81',1)
+ const a=room.alley,{x,h,half:r}=ALLEY,w=r*2,y=F-h;
+ c.save();
+ // Shadowed joint and water pipes between the adjoining buildings.
+ rect(c,-55,bgTop,64,bgHeight,gradient(c,-55,0,9,0,'#08081700','#0807106a','#191223cd','#07091300'));
+ if(cam<-3){
+  for(const [off,j] of [[-12,9],[-2,5]]){
+   rect(c,off-2,bgTop,j+3,F-bgTop,'#0b101b');
+   rect(c,off,bgTop,j,F-bgTop,gradient(c,off,0,off+j,0,'#412f36','#805954','#393241','#18192e'));
+   for(let i=0;i<6;i++){
+    const t=bgTop+40+i*76;rect(c,off-3,t,j+6,5,'#151722');rect(c,off-1,t,j+2,1.4,'#956d63')
+   }
+  }
+ }
+ if(cam>x+r+110){c.restore();return}
+ c.translate(x,0);
+ const shade=gradient(c,-r-36,0,r+59,0,'#0a0f1a00','#0e1020cd','#0f0d1cd0','#10081700');
+ rect(c,-r-36,y-30,w+95,h+32,shade);
+ rect(c,-r-6,y-9,w+12,h+8,'#0a0a15');
+ rect(c,-r,y,w,h,gradient(c,0,y,0,F,'#090916','#221626','#080918'));
+ // Recessed stairwell has a true opening only after the gate shatters.
+ if(run.alleyOpen){
+  c.save();c.beginPath();c.rect(-r,y,w,h);c.clip();
+  cover(c,art.ironHall,-r,y,w,h,.47,.49);
+  rect(c,-r,y,w,h,gradient(c,-r,0,r,0,'#070716','#04071978','#180f1bad','#080715'));
+  for(let j=0;j<6;j++){
+   const u=F-7*j,d=r-6-j*5;
+   rect(c,-d,u-7,2*d,7,'#1a1622');rect(c,-d,u-7,2*d,1,'#7b6261');
+   rect(c,-d,u-6,2*d,2,gradient(c,-d,0,d,0,'#c43c23','#221d33','#9f362e'))
+  }
+  for(const dir of [-1,1]){
+   const px=dir*(r-10);
+   line(c,px,y+15,px,F-13,'#931c1b',4);line(c,px,y+16,px,F-15,'#ffc794',1.45);
+   glow(c,px,F-78,32,96,'#ff311e',.55)
+  }
+  c.restore();
+  glow(c,0,F-9,r,55,'#f65d24',.24);
+  glow(c,0,y+h*.43,40,60,'#36b8eb',.18)
+ }else{
+  for(let i=-r;i<r;i+=9){
+   rect(c,i,y,3.5,h,'#342733');rect(c,i+.4,y,1,h,'#694545')
+  }
+  // Three columns of genuine impact stages. Each swing changes the grille
+  // silhouette as well as extinguishing the red X tubes, even with FX disabled.
+  const stage=a.hp>60?0:a.hp>30?1:2,im=art.ironGrille,s=im.width/1254;
+  for(let j=0;j<3;j++){
+   const damage=stage===0?0:stage===1?(j===2?2:j===1?1:0):j===0?1:2;
+   const [l,t,b,d,anchor]=IRON_META.grille[damage],scale=h/718;
+   const px=(j-1)*47+(opts.reduce?0:sin(a.chip*84+j)*a.chip*13);
+   c.drawImage(im,l*s,(t+d-718)*s,b*s,718*s,px-anchor*scale,y,b*scale,h);
+   if(opts.fx&&damage<2)glow(c,px,F-88,33,86,'#f71620',(damage===1?.14:.23)+sin(T*3)*.04)
+  }
+  if(a.chip>0&&opts.fx)glow(c,r-11,F-62,59,88,'#ffba69',a.chip*(opts.reduce?.97:3.6));
+  if(opts.fx)glow(c,0,F+17,101,26,'#ee1525',.19*a.hp/IG.sealHP)
+ }
+ // Steel lintel, jambs and an enamel no-entry disc on the wall.
+ for(const d of [-1,1]){
+  const k=d<0?-r-8:r-1;
+  rect(c,k,y-9,9,h+9,gradient(c,k,0,k+9,0,'#19141b','#59413a','#251e28','#080a15'));
+  for(let j=0;j<5;j++){rect(c,k-1,y+j*34,11,5,'#141522');rect(c,k+1,y+j*34,8,1,'#997356')}
+ }
+ rect(c,-r-11,y-12,w+22,13,'#0d0f1c');rect(c,-r-8,y-10,w+16,4,'#503533');
+ rect(c,-r-5,y-9,w+10,1.3,'#8c6356');
+ const col=run.alleyOpen?'#ffb254':'#ff2735';
+ rect(c,-21,y-7,42,3,col);glow(c,0,y-6,53,27,col,.55);
+ arrow(r+27,F-46,1,true);
+ if(opts.fx){
+  for(let i=0;i<21;i++){
+   const [u,v,s,len]=rain[i],wx=u*148-74,wy=F+6+v*52;
+   c.globalAlpha=(.17+.1*sin(s*T*4+i))*(run.alleyOpen?1:a.hp/90);
+   rect(c,wx,wy,len,1.15,col)
+  }
+  c.globalAlpha=1;
+  if(a.parts.length){
+   const im=art.ironGrille,s=im.width/1254;
+   for(const piece of a.parts){
+    c.save();c.translate(piece.x-x,piece.y);c.rotate(piece.r);
+    c.globalAlpha=clamp((1.26-piece.age)*3.1);
+    c.drawImage(im,(880+133*(piece.i%2))*s,(25+(piece.i%5)*240)*s,133*s,240*s,-12,-21,24,42);
+    c.restore()
+   }
   }
  }
  c.restore()
@@ -4826,49 +4967,28 @@ function ironHUD(wide){
   label(source==='pad'?hint('{B} 擋　 {A} 攻／追　 {O} 滾　 {X} 換　 {G} 槍'):caption,734,66,11.3,paper,'right',760,FONT,3.4)
  }
 }
-function ironIntro(){
- const phone=onHandset(),ledger=read('iron-v1',null);
- cover(ui,art.ironHall,0,0,W,H);
- rect(ui,0,0,W,H,gradient(ui,0,0,W,130,'#040710fb','#090c19df','#0a102169','#22071356'));
- const dr=opts.reduce?0:sin(clock*1.87);
- ui.save();
- poly(ui,'#f72f31',[458,0,469,0,343,H,332,H]);
- path(ui,[467,0,W,0,W,H,343,H]);ui.closePath();ui.clip();
- rect(ui,340,0,W-340,H,gradient(ui,585,0,492,H,'#800e1588','#21071849','#140e1ae1'));
- const img=art.ironPortrait,d=473;
- ui.drawImage(img,321+dr*1.24,8+dr,d,d*img.height/img.width);
- glow(ui,512+dr,219,71,82,'#ff0526',.26+.06*dr);
- ui.restore();
- rect(ui,0,H-71,W,71,gradient(ui,0,H-71,0,H,'#06061100','#060710e7'));
- for(const [u,v,s,h] of rain){
-  const y=(v*H+clock*110*s)%(H+22)-10,x=u*W-y*.15;
-  if(x<417)continue;
-  line(ui,x,y,x-2,y+h,'#a2d7ff4f',.8)
- }
- skew(ui,46,37,78,24,'#d22225');
- label('九 龍 會',84,49,12,paper,'center',850);
- label('龍 級　 ／　 華 興 暗 倉',140,49,12.4,yellow,'left',780);
- const w=331;
- ui.drawImage(art.ironInk,32,61,w,w*art.ironInk.height/art.ironInk.width);
- label('「道閘一落，邊個都唔准走。」',43,240,phone?16:15,paper,'left',780,FONT,2);
- const intro=selector===1?'回到序章，亦可從華興貨倉上層進入。':'擋準落鐵，彈返去撞冧道閘。';
- label(intro,50,268,phone?13:12,'#ffcb89');
- pickMenu('迎戰鐵閘',()=>jumpTo(()=>startIron()),49,294,237,42,phone?'開戰':'ENTER');
- pickMenu('返回主畫面',()=>{returnTo='title';swap('title')},49,340,237,38);
- if(ledger?.wins)label('擊退　× '+ledger.wins+'　　 最快　'+fmtTime(ledger.best),713,373,14,yellow,'right',850,FONT,3);
- label('獨立挑戰　／　保留序章進度',50,403,11.5,'#cccedb');
- label('KOWLOON 09     /     IRON GATE     •     R1',722,403,10.6,'#eddbbf','right',700,LATIN)
-}
 function ironReport(win){
  const a=labState,s=run.stats,wide=onHandset();
  panel(win?'擊退鐵閘':'再嚟過',win?'IRON GATE    /    龍 級 挑 戰':'華興暗倉    /    第 '+a.tryNo+' 場');
+ // Reveal the painted boss card only after discovery, with no extra prompt
+ // between entering the street door and taking control of the fight.
+ ui.save();
+ poly(ui,'#df2b30',[490,0,499,0,371,H,362,H]);
+ path(ui,[497,0,W,0,W,H,369,H]);ui.closePath();ui.clip();
+ rect(ui,366,0,402,H,gradient(ui,417,0,694,402,'#932426aa','#2e1321a6','#070914ec'));
+ const portrait=art.ironPortrait;
+ ui.drawImage(portrait,344,0,473,473*portrait.height/portrait.width);
+ rect(ui,365,242,403,190,gradient(ui,0,242,0,432,'#07081400','#090a16ef'));
+ ui.drawImage(art.ironInk,489,260,215,215*art.ironInk.height/art.ironInk.width);
+ ui.restore();
  label('精準格擋　'+s.parries+'　　 追擊　'+s.follows+'　　 受擊　'+s.hits,69,126,wide?15:13,paper);
  label('破閘　'+a.locks+'　　 反彈廢鐵　'+a.replies+'　　 '+fmtTime(s.time),69,152,wide?15:13,yellow);
- label(win?'「記住你今日點樣還拖。條數，未清。」':a.locks?'等佢撞埋嚟，最後一下先撳擋。':'擋準落鐵，或者用鐵通打斷道閘。',69,185,wide?15:14,aqua);
+ label(win?'「記住你今日點樣還拖。條數，未清。」':a.locks?'等佢撞埋嚟，最後一下先撳擋。':'擋準廢鐵，彈返去撞冧道閘。',69,185,wide?15:14,aqua);
  pickMenu(win?'再戰鐵閘':'再試一次',()=>jumpTo(retry),60,221,212,33);
- pickMenu(a.returnSlot?'返回華興貨倉':'返回挑戰頁',leaveIron,60,260,212,33);
+ pickMenu(a.returnSlot?'返回龍津里':'離開挑戰',leaveIron,60,260,212,33);
  pickMenu('返回主畫面',()=>{returnTo='title';swap('title')},60,299,212,33);
- footer('獨立挑戰　／　序章進度保留')
+ const best=a.ledger||read('iron-v1',null);
+ footer('隱藏挑戰　／　序章進度保留'+(best?.wins?'　　 擊退 × '+best.wins+'　最快 '+fmtTime(best.best):''))
 }
 
 
@@ -4949,7 +5069,6 @@ async function load(){
  };
  await Promise.all(Array.from({length:onHandset()?3:12},decode));
  if(phoneCheck)startShort();
- else if(hasIron&&(location.hash==='#iron'||!location.hash&&document.documentElement.dataset.launch==='iron'))swap('ironIntro');
  else if(location.hash==='#boss')lab(3);
  else if(location.hash==='#impact')startImpact();
  else if(location.hash==='#short'||document.documentElement.dataset.launch==='short')startShort();
